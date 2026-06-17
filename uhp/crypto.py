@@ -63,3 +63,45 @@ class CryptoBox:
         aad: bytes = b"",
     ) -> bytes:
         return self.shared_cipher(peer_public_key).decrypt(nonce, ciphertext, aad)
+
+
+def load_or_create_identity(path: str) -> CryptoBox:
+    expanded = os.path.expanduser(path)
+    if os.path.exists(expanded):
+        return CryptoBox(_load_private_key(expanded))
+
+    private_key = x25519.X25519PrivateKey.generate()
+    raw = private_key.private_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PrivateFormat.Raw,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    directory = os.path.dirname(expanded)
+    if directory:
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        try:
+            os.chmod(directory, 0o700)
+        except PermissionError:
+            pass
+
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    fd = os.open(expanded, flags, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as file:
+            file.write(raw)
+    except Exception:
+        try:
+            os.unlink(expanded)
+        except FileNotFoundError:
+            pass
+        raise
+
+    return CryptoBox(private_key)
+
+
+def _load_private_key(path: str) -> x25519.X25519PrivateKey:
+    with open(path, "rb") as file:
+        raw = file.read()
+    if len(raw) != 32:
+        raise ValueError(f"identity key must be 32 bytes: {path}")
+    return x25519.X25519PrivateKey.from_private_bytes(raw)

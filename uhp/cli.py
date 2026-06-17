@@ -1,9 +1,9 @@
 import argparse
 import asyncio
 
-from .config import CONTROL_SOCKET_ENV, default_control_socket
+from .config import CONTROL_SOCKET_ENV, IDENTITY_FILE_ENV, default_control_socket, default_identity_file
 from .control import run_control_socket
-from .crypto import CryptoBox
+from .crypto import load_or_create_identity
 from .endpoint import Endpoint
 from .peer import PeerAddress
 from .punch import UdpPuncher
@@ -27,7 +27,7 @@ async def run_stun(args: argparse.Namespace) -> None:
 
 
 async def run_punch(args: argparse.Namespace) -> None:
-    crypto = CryptoBox()
+    crypto = load_or_create_identity(args.identity_file)
     udp = await UdpSocket.bind(Endpoint(args.bind_host, args.bind_port))
     stun = StunClient(
         udp,
@@ -41,6 +41,7 @@ async def run_punch(args: argparse.Namespace) -> None:
     print(f"local:  {local}", flush=True)
     print(f"public: {public}", flush=True)
     print(f"key:    {crypto.public_key_text}", flush=True)
+    print(f"idfile: {args.identity_file}", flush=True)
     print(f"share:  {public}#{crypto.public_key_text}", flush=True)
     print("Send the share value to other clients.", flush=True)
 
@@ -106,6 +107,11 @@ def build_parser() -> argparse.ArgumentParser:
     punch.add_argument("--socks-host", default="127.0.0.1", help="SOCKS5 listen host")
     punch.add_argument("--socks-port", type=int, default=1080, help="SOCKS5 listen port")
     punch.add_argument("--no-socks", action="store_true", help="disable SOCKS5 proxy")
+    punch.add_argument(
+        "--identity-file",
+        default=default_identity_file(),
+        help=f"X25519 private key file, default can be set with {IDENTITY_FILE_ENV}",
+    )
     punch.add_argument(
         "--control-socket",
         default=default_control_socket(),
